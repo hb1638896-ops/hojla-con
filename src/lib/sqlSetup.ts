@@ -2,12 +2,10 @@ export const SUPABASE_SETUP_SQL = `-- 1) إنشاء جدول أصناف القا
 create table if not exists public.menu_items (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  description text,
   price numeric(10, 2) not null default 0 check (price >= 0),
   category text not null default 'mains',
   image_url text,
-  is_available boolean not null default true,
-  created_at timestamptz not null default now()
+  is_available boolean not null default true
 );
 
 -- 2) سياسات الوصول بدون تسجيل دخول

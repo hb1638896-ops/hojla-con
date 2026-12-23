@@ -14,6 +14,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  KeyRound,
+  RotateCcw,
+  Loader2,
 } from 'lucide-react';
 import type {
   AvailabilityFilter,
@@ -24,16 +27,23 @@ import type {
 import {
   CURRENCY_OPTIONS,
   DEFAULT_CURRENCY,
-  formatArabicDate,
   formatPrice,
   getCategoryLabel,
 } from '../lib/categories';
 import {
+  ACTIVE_PROJECT_REF,
+  MENU_SCHEMA,
   MENU_TABLE,
+  clearRuntimeAnonKeyOverride,
+  extractSupabaseErrorDetails,
+  getSupabaseClient,
+  hasRuntimeAnonKeyOverride,
   isSupabaseConfigured,
   removeMenuImageBestEffort,
-  supabase,
+  setRuntimeAnonKeyOverride,
+  testMenuItemsConnection,
   translateSupabaseError,
+  type SupabaseErrorDetails,
 } from '../lib/supabase';
 import { SUPABASE_SETUP_SQL } from '../lib/sqlSetup';
 import { BrandMark } from './BrandMark';
@@ -46,7 +56,7 @@ interface DashboardProps {
   onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
-const CURRENCY_STORAGE_KEY = 'hat_menu_currency_pref';
+const CURRENCY_STORAGE_KEY = 'hat_menu_currency_pref_sdg';
 
 function loadStoredCurrency(): CurrencyCode {
   try {
@@ -65,6 +75,11 @@ export function Dashboard({ onNotify }: DashboardProps) {
   const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fetchErrorDetails, setFetchErrorDetails] = useState<SupabaseErrorDetails | null>(null);
+  const [showKeyOverride, setShowKeyOverride] = useState(false);
+  const [overrideKeyInput, setOverrideKeyInput] = useState('');
+  const [isTestingOverride, setIsTestingOverride] = useState(false);
+  const [overrideFeedback, setOverrideFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [showSqlGuide, setShowSqlGuide] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
 
@@ -78,12 +93,12 @@ export function Dashboard({ onNotify }: DashboardProps) {
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create');
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
 
-  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
+  const [togglingIds, setTogglingIds] = useState<Set<string | number>>(() => new Set());
   const [deleteTarget, setDeleteTarget] = useState<MenuItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchItems = useCallback(async (isManualRefresh = false) => {
-    if (!supabase || !isSupabaseConfigured) {
+    if (!isSupabaseConfigured) {
       setIsLoading(false);
       setIsRefreshing(false);
       return;
@@ -94,21 +109,33 @@ export function Dashboard({ onNotify }: DashboardProps) {
       setIsLoading(true);
     }
     setFetchError(null);
+    setFetchErrorDetails(null);
 
     try {
-      const { data, error } = await supabase
+      const client = getSupabaseClient();
+      const { data, error, status } = await client
+        .schema(MENU_SCHEMA)
         .from(MENU_TABLE)
-        .select('id, name, description, price, category, image_url, is_available, created_at')
-        .order('created_at', { ascending: false });
+        .select('id, name, price, category, image_url, is_available')
+        .order('id', { ascending: false });
 
       if (error) {
-        setFetchError(translateSupabaseError(error, 'تعذر تحميل أصناف القائمة.'));
+        const details = extractSupabaseErrorDetails(
+          { ...error, status },
+          'تعذر تحميل أصناف القائمة.',
+        );
+        setFetchErrorDetails(details);
+        setFetchError(details.message);
         return;
       }
 
       setItems((data ?? []) as MenuItem[]);
+      setShowKeyOverride(false);
+      setOverrideFeedback(null);
     } catch (err) {
-      setFetchError(translateSupabaseError(err, 'تعذر الاتصال بقاعدة البيانات.'));
+      const details = extractSupabaseErrorDetails(err, 'تعذر الاتصال بقاعدة البيانات.');
+      setFetchErrorDetails(details);
+      setFetchError(details.message);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -118,6 +145,49 @@ export function Dashboard({ onNotify }: DashboardProps) {
   useEffect(() => {
     void fetchItems(false);
   }, [fetchItems]);
+
+  async function handleTestAndSaveOverride() {
+    const candidate = overrideKeyInput.trim();
+    if (!candidate) {
+      setOverrideFeedback({ ok: false, text: 'يرجى لصق مفتاح Anon أولاً.' });
+      return;
+    }
+    setIsTestingOverride(true);
+    setOverrideFeedback(null);
+
+    const result = await testMenuItemsConnection(candidate);
+    if (!result.ok) {
+      setIsTestingOverride(false);
+      setOverrideFeedback({
+        ok: false,
+        text: `HTTP ${result.status || 'ERR'} (${result.projectRef}): ${result.message}`,
+      });
+      return;
+    }
+
+    try {
+      setRuntimeAnonKeyOverride(candidate);
+      setOverrideKeyInput('');
+      setOverrideFeedback({ ok: true, text: 'تم التحقق وحفظ المفتاح بنجاح. جاري إعادة تحميل القائمة...' });
+      onNotify('success', 'تم تحديث مفتاح الاتصال بنجاح.');
+      await fetchItems(true);
+    } catch (err) {
+      setOverrideFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'تعذر حفظ المفتاح.',
+      });
+    } finally {
+      setIsTestingOverride(false);
+    }
+  }
+
+  async function handleResetOverrideKey() {
+    clearRuntimeAnonKeyOverride();
+    setOverrideKeyInput('');
+    setOverrideFeedback(null);
+    onNotify('info', 'تمت استعادة مفتاح Anon الافتراضي.');
+    await fetchItems(true);
+  }
 
   async function handleCopySql() {
     try {
@@ -164,9 +234,8 @@ export function Dashboard({ onNotify }: DashboardProps) {
       if (availabilityFilter === 'unavailable' && item.is_available) return false;
       if (query) {
         const matchesName = item.name.toLowerCase().includes(query);
-        const matchesDesc = (item.description ?? '').toLowerCase().includes(query);
         const matchesCat = getCategoryLabel(item.category).toLowerCase().includes(query);
-        if (!matchesName && !matchesDesc && !matchesCat) return false;
+        if (!matchesName && !matchesCat) return false;
       }
       return true;
     });
@@ -220,7 +289,7 @@ export function Dashboard({ onNotify }: DashboardProps) {
   }
 
   async function handleToggleAvailability(item: MenuItem) {
-    if (!supabase || togglingIds.has(item.id)) return;
+    if (togglingIds.has(item.id)) return;
 
     const nextValue = !item.is_available;
 
@@ -231,13 +300,14 @@ export function Dashboard({ onNotify }: DashboardProps) {
     setTogglingIds((prev) => new Set(prev).add(item.id));
 
     try {
-      const { error } = await supabase
+      const { error, status } = await getSupabaseClient()
+        .schema(MENU_SCHEMA)
         .from(MENU_TABLE)
         .update({ is_available: nextValue })
         .eq('id', item.id);
 
       if (error) {
-        throw new Error(translateSupabaseError(error, 'تعذر تحديث حالة التوفر.'));
+        throw new Error(translateSupabaseError({ ...error, status }, 'تعذر تحديث حالة التوفر.'));
       }
 
       onNotify(
@@ -267,15 +337,21 @@ export function Dashboard({ onNotify }: DashboardProps) {
   }
 
   async function handleConfirmDelete() {
-    if (!supabase || !deleteTarget) return;
+    if (!deleteTarget) return;
     const target = deleteTarget;
     setIsDeleting(true);
 
     try {
-      const { error } = await supabase.from(MENU_TABLE).delete().eq('id', target.id);
+      const { error, status } = await getSupabaseClient()
+        .schema(MENU_SCHEMA)
+        .from(MENU_TABLE)
+        .delete()
+        .eq('id', target.id);
 
       if (error) {
-        throw new Error(translateSupabaseError(error, 'تعذر حذف الصنف من قاعدة البيانات.'));
+        throw new Error(
+          translateSupabaseError({ ...error, status }, 'تعذر حذف الصنف من قاعدة البيانات.'),
+        );
       }
 
       // Clean up bucket image best-effort after successful row deletion
@@ -472,7 +548,7 @@ export function Dashboard({ onNotify }: DashboardProps) {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث باسم الصنف أو الوصف أو التصنيف..."
+                placeholder="ابحث باسم الصنف أو التصنيف..."
                 aria-label="بحث في أصناف القائمة"
                 className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-[#FAFAF8] pr-10 pl-9 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F2B200]/35 sm:min-h-[42px]"
               />
@@ -599,24 +675,126 @@ export function Dashboard({ onNotify }: DashboardProps) {
         {/* Data area */}
         <section className="mt-5" aria-label="قائمة الأصناف">
           {fetchError ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-white px-6 py-14 text-center">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-white px-6 py-12 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600 border border-red-100">
                 <AlertCircle className="h-6 w-6" aria-hidden="true" />
               </div>
               <h2 className="mt-4 font-display text-lg font-bold text-zinc-900">
                 تعذر تحميل قائمة الطعام
               </h2>
-              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-zinc-600">
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-zinc-600">
                 {fetchError}
               </p>
-              <button
-                type="button"
-                onClick={() => void fetchItems(false)}
-                className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 cursor-pointer"
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                <span>إعادة المحاولة</span>
-              </button>
+
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-zinc-500">
+                {fetchErrorDetails?.httpStatus !== null &&
+                  fetchErrorDetails?.httpStatus !== undefined && (
+                    <span className="font-mono tabular-nums" dir="ltr">
+                      HTTP {fetchErrorDetails.httpStatus}
+                    </span>
+                  )}
+                {fetchErrorDetails?.code && (
+                  <>
+                    <span aria-hidden="true" className="text-zinc-300">·</span>
+                    <span className="font-mono" dir="ltr">
+                      {fetchErrorDetails.code}
+                    </span>
+                  </>
+                )}
+                <span aria-hidden="true" className="text-zinc-300">·</span>
+                <span className="font-mono" dir="ltr">
+                  project: {fetchErrorDetails?.projectRef ?? ACTIVE_PROJECT_REF}
+                </span>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void fetchItems(false)}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 cursor-pointer"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>إعادة المحاولة</span>
+                </button>
+
+                {fetchErrorDetails?.isInvalidApiKey && (
+                  <button
+                    type="button"
+                    onClick={() => setShowKeyOverride((prev) => !prev)}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 cursor-pointer"
+                  >
+                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    <span>اختبار مفتاح Anon جديد</span>
+                  </button>
+                )}
+
+                {hasRuntimeAnonKeyOverride() && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResetOverrideKey()}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>استعادة المفتاح الافتراضي</span>
+                  </button>
+                )}
+              </div>
+
+              {fetchErrorDetails?.isInvalidApiKey && showKeyOverride && (
+                <div className="mt-5 w-full max-w-lg rounded-xl border border-zinc-200 bg-[#FAFAF8] p-4 text-right">
+                  <label
+                    htmlFor="runtime-anon-key"
+                    className="block text-xs font-semibold text-zinc-800"
+                  >
+                    تجربة مفتاح Anon مؤقتاً في المتصفح (localStorage) للمشروع{' '}
+                    <span className="font-mono" dir="ltr">
+                      {ACTIVE_PROJECT_REF}
+                    </span>
+                  </label>
+                  <textarea
+                    id="runtime-anon-key"
+                    dir="ltr"
+                    rows={3}
+                    value={overrideKeyInput}
+                    onChange={(e) => setOverrideKeyInput(e.target.value)}
+                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    className="mt-2 w-full resize-none rounded-lg border border-zinc-300 bg-white px-3 py-2 text-left font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#F2B200]/35"
+                  />
+                  {overrideFeedback && (
+                    <p
+                      role={overrideFeedback.ok ? 'status' : 'alert'}
+                      className={`mt-2 text-xs leading-relaxed ${
+                        overrideFeedback.ok ? 'text-emerald-700' : 'text-red-700'
+                      }`}
+                    >
+                      {overrideFeedback.text}
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowKeyOverride(false);
+                        setOverrideFeedback(null);
+                      }}
+                      className="min-h-[38px] rounded-lg border border-zinc-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTestingOverride}
+                      onClick={() => void handleTestAndSaveOverride()}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#F2B200] px-4 py-1.5 text-xs font-bold text-zinc-950 hover:bg-[#DFA200] disabled:opacity-60 cursor-pointer"
+                    >
+                      {isTestingOverride && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      <span>{isTestingOverride ? 'جاري الاختبار...' : 'اختبار وحفظ المفتاح'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : isLoading ? (
             <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100">
@@ -693,9 +871,6 @@ export function Dashboard({ onNotify }: DashboardProps) {
                           <th scope="col" className="px-4 py-3.5 whitespace-nowrap">
                             حالة التوفر
                           </th>
-                          <th scope="col" className="hidden px-4 py-3.5 whitespace-nowrap xl:table-cell">
-                            تاريخ الإضافة
-                          </th>
                           <th scope="col" className="px-5 py-3.5 text-left whitespace-nowrap">
                             إجراءات
                           </th>
@@ -710,26 +885,15 @@ export function Dashboard({ onNotify }: DashboardProps) {
                               className="transition-colors hover:bg-zinc-50/80"
                             >
                               <td className="px-5 py-3.5">
-                                <div className="flex items-center gap-3.5 min-w-[220px]">
+                                <div className="flex items-center gap-3.5 min-w-[200px]">
                                   <MenuImage
                                     src={item.image_url}
                                     alt={item.name}
                                     className="h-12 w-12 rounded-lg"
                                   />
-                                  <div className="min-w-0">
-                                    <p className="truncate font-semibold text-zinc-900">
-                                      {item.name}
-                                    </p>
-                                    {item.description ? (
-                                      <p className="mt-0.5 line-clamp-1 max-w-xs text-xs text-zinc-500">
-                                        {item.description}
-                                      </p>
-                                    ) : (
-                                      <p className="mt-0.5 text-xs text-zinc-400">
-                                        بدون وصف
-                                      </p>
-                                    )}
-                                  </div>
+                                  <p className="truncate font-semibold text-zinc-900">
+                                    {item.name}
+                                  </p>
                                 </div>
                               </td>
                               <td className="px-4 py-3.5 text-xs font-medium text-zinc-700 whitespace-nowrap">
@@ -745,9 +909,6 @@ export function Dashboard({ onNotify }: DashboardProps) {
                                   itemName={item.name}
                                   onToggle={() => void handleToggleAvailability(item)}
                                 />
-                              </td>
-                              <td className="hidden px-4 py-3.5 text-xs tabular-nums text-zinc-500 whitespace-nowrap xl:table-cell">
-                                {formatArabicDate(item.created_at)}
                               </td>
                               <td className="px-5 py-3.5 whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1.5">
@@ -810,17 +971,9 @@ export function Dashboard({ onNotify }: DashboardProps) {
                           </span>
                         </div>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
-                          <span>{getCategoryLabel(item.category)}</span>
-                          <span aria-hidden="true" className="text-zinc-300">·</span>
-                          <span className="tabular-nums">{formatArabicDate(item.created_at)}</span>
-                        </div>
-
-                        {item.description && (
-                          <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-zinc-600">
-                            {item.description}
-                          </p>
-                        )}
+                        <p className="mt-1 text-xs text-zinc-500">
+                          {getCategoryLabel(item.category)}
+                        </p>
 
                         <div className="mt-auto pt-4">
                           <div className="flex items-center justify-between border-t border-zinc-100 pt-3">

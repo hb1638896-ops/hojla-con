@@ -34,10 +34,10 @@ export const CURRENCY_OPTIONS: CurrencyOption[] = [
   { code: 'USD', symbol: '$', label: 'دولار أمريكي ($)' },
 ];
 
-export const DEFAULT_CURRENCY: CurrencyCode = 'SAR';
+export const DEFAULT_CURRENCY: CurrencyCode = 'SDG';
 
 export function getCurrencySymbol(code: CurrencyCode): string {
-  return CURRENCY_OPTIONS.find((item) => item.code === code)?.symbol ?? 'ر.س';
+  return CURRENCY_OPTIONS.find((item) => item.code === code)?.symbol ?? 'ج.س';
 }
 
 export function formatPrice(price: number, currency: CurrencyCode): string {
@@ -47,14 +47,4 @@ export function formatPrice(price: number, currency: CurrencyCode): string {
     maximumFractionDigits: 2,
   }).format(safePrice);
   return `${formatted} ${getCurrencySymbol(currency)}`;
-}
-
-export function formatArabicDate(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-EG', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(date);
 }

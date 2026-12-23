@@ -1,17 +1,14 @@
 export interface MenuItem {
-  id: string;
+  id: string | number;
   name: string;
-  description: string | null;
   price: number;
   category: string;
   image_url: string | null;
   is_available: boolean;
-  created_at: string;
 }
 
 export interface MenuItemPayload {
   name: string;
-  description: string | null;
   price: number;
   category: string;
   image_url: string | null;

@@ -9,9 +9,10 @@ import {
   isPresetCategory,
 } from '../lib/categories';
 import {
+  MENU_SCHEMA,
   MENU_TABLE,
+  getSupabaseClient,
   removeMenuImageBestEffort,
-  supabase,
   translateSupabaseError,
   uploadMenuImage,
   validateImageFile,
@@ -41,7 +42,6 @@ export function MenuItemDrawer({
   onSaved,
 }: MenuItemDrawerProps) {
   const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [categorySelect, setCategorySelect] = useState(CATEGORY_PRESETS[0].value);
   const [customCategory, setCustomCategory] = useState('');
@@ -79,7 +79,6 @@ export function MenuItemDrawer({
 
     if (mode === 'edit' && initialItem) {
       setName(initialItem.name);
-      setDescription(initialItem.description ?? '');
       setPrice(String(initialItem.price));
       setIsAvailable(initialItem.is_available);
       setExistingImageUrl(initialItem.image_url);
@@ -100,7 +99,6 @@ export function MenuItemDrawer({
       }
     } else {
       setName('');
-      setDescription('');
       setPrice('');
       setCategorySelect(CATEGORY_PRESETS[0].value);
       setCustomCategory('');
@@ -172,10 +170,7 @@ export function MenuItemDrawer({
     event.preventDefault();
     setErrorMessage(null);
 
-    if (!supabase) {
-      setErrorMessage('لم يتم إعداد الاتصال بـ Supabase بعد.');
-      return;
-    }
+    const client = getSupabaseClient();
 
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -214,7 +209,6 @@ export function MenuItemDrawer({
 
       const payload: MenuItemPayload = {
         name: trimmedName,
-        description: description.trim() || null,
         price: Number(parsedPrice.toFixed(2)),
         category: finalCategory,
         image_url: finalImageUrl,
@@ -222,10 +216,11 @@ export function MenuItemDrawer({
       };
 
       if (mode === 'create') {
-        const { data, error } = await supabase
+        const { data, error } = await client
+          .schema(MENU_SCHEMA)
           .from(MENU_TABLE)
           .insert(payload)
-          .select()
+          .select('id, name, price, category, image_url, is_available')
           .single();
 
         if (error) {
@@ -237,11 +232,12 @@ export function MenuItemDrawer({
 
         onSaved(data as MenuItem, 'create');
       } else if (initialItem) {
-        const { data, error } = await supabase
+        const { data, error } = await client
+          .schema(MENU_SCHEMA)
           .from(MENU_TABLE)
           .update(payload)
           .eq('id', initialItem.id)
-          .select()
+          .select('id, name, price, category, image_url, is_available')
           .single();
 
         if (error) {
@@ -510,25 +506,6 @@ export function MenuItemDrawer({
               />
             </div>
           )}
-
-          {/* Description */}
-          <div>
-            <label
-              htmlFor="item-description"
-              className="mb-1.5 block text-sm font-semibold text-zinc-800"
-            >
-              الوصف <span className="text-xs font-normal text-zinc-500">(اختياري)</span>
-            </label>
-            <textarea
-              id="item-description"
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={isSubmitting}
-              placeholder="وصف مختصر لمكونات الطبق أو طريقة التقديم..."
-              className="w-full resize-none rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#F2B200]/40 disabled:bg-zinc-50"
-            />
-          </div>
 
           {/* Availability toggle in edit mode */}
           {mode === 'edit' && (
