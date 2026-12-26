@@ -30,7 +30,7 @@ export function ConfirmDeleteDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-dialog-title"
@@ -39,20 +39,20 @@ export function ConfirmDeleteDialog({
       }}
     >
       <div
-        className="animate-modal-fade-in w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl"
+        className="animate-modal-fade-in w-full max-w-md rounded-2xl border border-[#D4AF37]/25 bg-[#171717] p-6 shadow-2xl shadow-black/70"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 border border-red-100">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-400/25 bg-red-500/10 text-red-400">
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id="delete-dialog-title" className="font-display text-lg font-bold text-zinc-900">
+            <h2 id="delete-dialog-title" className="font-display text-lg font-bold text-[#F5F5F0]">
               تأكيد حذف الصنف
             </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">
+            <p className="mt-1.5 text-sm leading-relaxed text-[#A3A3A3]">
               هل أنت متأكد من حذف{' '}
-              <span className="font-semibold text-zinc-900">«{item.name}»</span> نهائياً من قائمة
+              <span className="font-semibold text-[#F5F5F0]">«{item.name}»</span> نهائياً من قائمة
               الطعام؟ لا يمكن التراجع عن هذا الإجراء.
             </p>
           </div>
@@ -63,7 +63,7 @@ export function ConfirmDeleteDialog({
             type="button"
             disabled={isDeleting}
             onClick={onCancel}
-            className="min-h-[44px] rounded-xl border border-zinc-200 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px]"
+            className="min-h-[44px] rounded-xl border border-[#D4AF37]/20 bg-[#1F1F1F] px-5 py-2.5 text-sm font-semibold text-[#F5F5F0] transition-colors hover:border-[#D4AF37]/40 hover:bg-[#262626] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px] cursor-pointer"
           >
             إلغاء
           </button>
@@ -71,7 +71,7 @@ export function ConfirmDeleteDialog({
             type="button"
             disabled={isDeleting}
             onClick={onConfirm}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-[40px]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-400/30 bg-red-500/15 px-5 py-2.5 text-sm font-semibold text-red-300 transition-colors hover:bg-red-500/25 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-[40px] cursor-pointer"
           >
             {isDeleting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             <span>{isDeleting ? 'جاري الحذف...' : 'نعم، احذف الصنف'}</span>

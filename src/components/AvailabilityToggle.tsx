@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 interface AvailabilityToggleProps {
   checked: boolean;
   disabled?: boolean;
+  flashing?: boolean;
   itemName: string;
   onToggle: () => void;
   showLabel?: boolean;
@@ -11,6 +12,7 @@ interface AvailabilityToggleProps {
 export function AvailabilityToggle({
   checked,
   disabled = false,
+  flashing = false,
   itemName,
   onToggle,
   showLabel = true,
@@ -23,30 +25,34 @@ export function AvailabilityToggle({
       aria-label={`تبديل حالة توفر ${itemName}`}
       disabled={disabled}
       onClick={onToggle}
-      className="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-lg py-1 text-sm transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+      className={`group inline-flex items-center gap-2.5 whitespace-nowrap rounded-lg px-1.5 py-1 text-sm transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${
+        flashing ? 'animate-gold-flash' : ''
+      }`}
     >
       <span
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 ${
           checked
-            ? 'border-emerald-700/20 bg-emerald-600'
-            : 'border-zinc-300 bg-zinc-200'
+            ? 'border-emerald-400/40 bg-emerald-500/25'
+            : 'border-red-400/25 bg-red-500/10'
         }`}
       >
         <span
-          className={`flex h-4 w-4 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-150 ${
-            checked ? '-translate-x-[3px]' : '-translate-x-[23px]'
+          className={`flex h-4 w-4 items-center justify-center rounded-full shadow-sm transition-transform duration-200 ${
+            checked
+              ? '-translate-x-[3px] bg-emerald-400'
+              : '-translate-x-[23px] bg-[#A3A3A3]'
           }`}
         >
-          {disabled && <Loader2 className="h-2.5 w-2.5 animate-spin text-zinc-500" aria-hidden="true" />}
+          {disabled && <Loader2 className="h-2.5 w-2.5 animate-spin text-[#0D0D0D]" aria-hidden="true" />}
         </span>
       </span>
       {showLabel && (
         <span
-          className={`text-xs font-semibold ${
-            checked ? 'text-emerald-700' : 'text-zinc-500'
+          className={`text-xs font-semibold transition-colors ${
+            checked ? 'text-emerald-300' : 'text-red-300/80'
           }`}
         >
-          {checked ? 'متاح' : 'غير متاح'}
+          {checked ? 'متوفر' : 'غير متوفر'}
         </span>
       )}
     </button>

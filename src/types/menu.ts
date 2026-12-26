@@ -1,6 +1,7 @@
 export interface MenuItem {
   id: string | number;
   name: string;
+  description: string | null;
   price: number;
   category: string;
   image_url: string | null;
@@ -9,6 +10,7 @@ export interface MenuItem {
 
 export interface MenuItemPayload {
   name: string;
+  description: string | null;
   price: number;
   category: string;
   image_url: string | null;
@@ -38,3 +40,4 @@ export interface ToastMessage {
 
 export type AvailabilityFilter = 'all' | 'available' | 'unavailable';
 export type ViewMode = 'table' | 'cards';
+export type DashboardSection = 'overview' | 'items' | 'categories' | 'bestsellers';

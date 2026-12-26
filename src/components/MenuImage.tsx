@@ -12,7 +12,7 @@ interface MenuImageProps {
 export function MenuImage({
   src,
   alt,
-  className = 'h-12 w-12 rounded-lg',
+  className = 'h-12 w-12 rounded-xl',
   iconClassName = 'h-5 w-5',
 }: MenuImageProps) {
   const [hasError, setHasError] = useState(false);
@@ -25,11 +25,11 @@ export function MenuImage({
   if (!validSrc || hasError) {
     return (
       <div
-        className={`flex shrink-0 items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200/80 text-zinc-400 border border-zinc-200/80 ${className}`}
+        className={`flex shrink-0 items-center justify-center border border-[#D4AF37]/15 bg-gradient-to-br from-[#1F1F1D] to-[#121210] text-[#D4AF37]/50 ${className}`}
         role="img"
         aria-label={alt ? `بدون صورة: ${alt}` : 'بدون صورة'}
       >
-        <UtensilsCrossed className={iconClassName} strokeWidth={1.6} aria-hidden="true" />
+        <UtensilsCrossed className={iconClassName} strokeWidth={1.5} aria-hidden="true" />
       </div>
     );
   }
@@ -41,7 +41,7 @@ export function MenuImage({
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => setHasError(true)}
-      className={`shrink-0 object-cover bg-zinc-100 border border-zinc-200/80 ${className}`}
+      className={`shrink-0 object-cover bg-[#121210] border border-[#D4AF37]/18 ${className}`}
     />
   );
 }
